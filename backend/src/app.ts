@@ -1,4 +1,5 @@
 import express, { type Express } from "express";
+import { fakeAuthMiddleware } from "./middleware/auth.js";
 import quizRouter from "./modules/quiz/quiz.routes.js";
 import { errorHandler } from "./utils/http.js";
 
@@ -11,6 +12,7 @@ export function createApp(): Express {
     res.status(200).json({ status: "ok" });
   });
 
+  app.use("/api", fakeAuthMiddleware);
   app.use("/api/quiz", quizRouter);
 
   app.use(errorHandler);
