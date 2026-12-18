@@ -1,7 +1,83 @@
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import { getRouteParam } from "../../utils/http.js";
-import { Quiz } from "./quiz.model.js";
+import { McqQuiz, NumericQuiz, Quiz, QUIZ_TYPES } from "./quiz.model.js";
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export async function addQuiz(req: Request, res: Response): Promise<void> {
+  const { courseId, topicId, type, metadata, question, options, ans, answer } =
+    (req.body ?? {}) as Record<string, unknown>;
+
+  if (typeof courseId !== "string" || !courseId.trim()) {
+    res.status(400).json({ error: "courseId is required" });
+    return;
+  }
+
+  if (typeof topicId !== "string" || !topicId.trim()) {
+    res.status(400).json({ error: "topicId is required" });
+    return;
+  }
+
+  if (typeof question !== "string" || !question.trim()) {
+    res.status(400).json({ error: "question is required" });
+    return;
+  }
+
+  if (typeof type !== "string" || !QUIZ_TYPES.includes(type as (typeof QUIZ_TYPES)[number])) {
+    res.status(400).json({ error: "type must be either 'mcq' or 'numeric'" });
+    return;
+  }
+
+  if (metadata !== undefined && !isPlainObject(metadata)) {
+    res.status(400).json({ error: "metadata must be a JSON object" });
+    return;
+  }
+
+  const basePayload = {
+    courseId: courseId.trim(),
+    topicId: topicId.trim(),
+    metadata: metadata ?? {},
+    question: question.trim(),
+  };
+
+  if (type === "mcq") {
+    if (
+      !Array.isArray(options) ||
+      options.length === 0 ||
+      !options.every((opt) => typeof opt === "string")
+    ) {
+      res.status(400).json({ error: "options must be a non-empty array of strings" });
+      return;
+    }
+
+    if (typeof ans !== "number" || !Number.isInteger(ans) || ans < 0 || ans >= options.length) {
+      res.status(400).json({ error: "ans must be a valid integer index in options" });
+      return;
+    }
+
+    const created = await McqQuiz.create({
+      ...basePayload,
+      options,
+      ans,
+    });
+    res.status(201).json(created);
+    return;
+  }
+
+  if (typeof answer !== "number" || !Number.isFinite(answer)) {
+    res.status(400).json({ error: "answer must be a finite number" });
+    return;
+  }
+
+  const created = await NumericQuiz.create({
+    ...basePayload,
+    answer,
+  });
+  res.status(201).json(created);
+}
 
 export async function getQuestionById(req: Request, res: Response): Promise<void> {
   const id = getRouteParam(req.params.id);
@@ -19,24 +95,25 @@ export async function getQuestionById(req: Request, res: Response): Promise<void
   res.status(200).json(question);
 }
 
-export async function getQuestionsByCourse(req: Request, res: Response): Promise<void> {
-  const courseId = getRouteParam(req.params.courseId);
-  if (!courseId) {
-    res.status(400).json({ error: "courseId is required" });
+async function getQuestionsByField(
+  req: Request,
+  res: Response,
+  field: "courseId" | "topicId",
+): Promise<void> {
+  const value = getRouteParam(req.params[field]);
+  if (!value) {
+    res.status(400).json({ error: `${field} is required` });
     return;
   }
 
-  const questions = await Quiz.find({ courseId }).lean();
+  const questions = await Quiz.find({ [field]: value }).lean();
   res.status(200).json(questions);
 }
 
-export async function getQuestionsByTopic(req: Request, res: Response): Promise<void> {
-  const topicId = getRouteParam(req.params.topicId);
-  if (!topicId) {
-    res.status(400).json({ error: "topicId is required" });
-    return;
-  }
+export async function getQuestionsByCourse(req: Request, res: Response): Promise<void> {
+  await getQuestionsByField(req, res, "courseId");
+}
 
-  const questions = await Quiz.find({ topicId }).lean();
-  res.status(200).json(questions);
+export async function getQuestionsByTopic(req: Request, res: Response): Promise<void> {
+  await getQuestionsByField(req, res, "topicId");
 }
