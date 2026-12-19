@@ -9,6 +9,7 @@ export interface IQuizBase {
   type: QuizType;
   metadata: Record<string, unknown>;
   question: string;
+  timeRequiredSeconds: number;
 }
 
 export interface IMcqQuiz extends IQuizBase {
@@ -50,6 +51,16 @@ const quizSchema = new Schema<IQuizBase>(
       type: String,
       required: true,
       trim: true,
+    },
+    timeRequiredSeconds: {
+      type: Number,
+      required: true,
+      default: 60,
+      min: 1,
+      validate: {
+        validator: (value: number): boolean => Number.isFinite(value) && value >= 1,
+        message: "timeRequiredSeconds must be a finite number >= 1",
+      },
     },
   },
   {
