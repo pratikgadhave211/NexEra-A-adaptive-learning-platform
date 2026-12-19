@@ -8,7 +8,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 export async function addQuiz(req: Request, res: Response): Promise<void> {
-  const { courseId, topicId, type, metadata, question, options, ans, answer } =
+  const { courseId, topicId, type, metadata, question, options, ans, answer, timeRequiredSeconds } =
     (req.body ?? {}) as Record<string, unknown>;
 
   if (typeof courseId !== "string" || !courseId.trim()) {
@@ -36,11 +36,22 @@ export async function addQuiz(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  if (
+    timeRequiredSeconds !== undefined &&
+    (typeof timeRequiredSeconds !== "number" ||
+      !Number.isFinite(timeRequiredSeconds) ||
+      timeRequiredSeconds < 1)
+  ) {
+    res.status(400).json({ error: "timeRequiredSeconds must be a finite number >= 1" });
+    return;
+  }
+
   const basePayload = {
     courseId: courseId.trim(),
     topicId: topicId.trim(),
     metadata: metadata ?? {},
     question: question.trim(),
+    ...(timeRequiredSeconds !== undefined ? { timeRequiredSeconds } : {}),
   };
 
   if (type === "mcq") {

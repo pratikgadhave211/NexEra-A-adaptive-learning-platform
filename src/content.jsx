@@ -1,196 +1,88 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { TOPICS as FALLBACK_TOPICS } from './topics.js'
 
-const TOPICS = [
-  {
-    id: 'prompting',
-    code: '01',
-    shortTitle: 'Prompting',
-    title: 'Prompt Engineering Foundations',
-    layer: 'L3',
-    layerLabel: 'L3 · Independent Application',
-    duration: '12 min',
-    summary:
-      'Structure clear instructions, roles, and constraints so language models return reliable, repeatable outputs instead of vague guesses.',
-    concepts: [
-      {
-        lead: 'Role & Context Framing',
-        detail: 'Define who the model acts as and what boundaries apply before asking the question.',
-      },
-      {
-        lead: 'Few-Shot Examples',
-        detail: 'Provide 2–3 input/output pairs when formatting or tone consistency matters.',
-      },
-      {
-        lead: 'Stepwise Reasoning',
-        detail: 'Separate analysis from final output so complex tasks avoid premature errors.',
-      },
-    ],
-    exampleLabel: 'Structured Prompt Pattern',
-    exampleCode: `Role: Concise code reviewer
-Task: Identify one logic bug in the snippet below.
-Constraint: Respond with 1 cause + 1 fix in under 40 words.`,
-    video: {
-      id: '_ZvnD73m40o',
-      title: 'Prompt Engineering Tutorial – Master ChatGPT and LLM Responses',
-      channel: 'freeCodeCamp.org',
-      chapters: [
-        { label: 'Core prompting structure & clarity', time: '00:00', seconds: 0 },
-        { label: 'Zero-shot vs. few-shot prompting', time: '08:45', seconds: 525 },
-        { label: 'Controlling output format & constraints', time: '18:20', seconds: 1100 },
-      ],
-    },
-  },
-  {
-    id: 'json',
-    code: '02',
-    shortTitle: 'JSON Schema',
-    title: 'Structured Data with JSON',
-    layer: 'L1',
-    layerLabel: 'L1 · Foundation Learning',
-    duration: '10 min',
-    summary:
-      'Represent nested objects, typed values, and arrays cleanly so AI responses can be parsed deterministically by application code.',
-    concepts: [
-      {
-        lead: 'Key-Value Contracts',
-        detail: 'Keys must use double quotes and map cleanly to expected string, number, boolean, or array types.',
-      },
-      {
-        lead: 'Schema Validation',
-        detail: 'Validate required fields before downstream logic consumes a model response.',
-      },
-      {
-        lead: 'Composable Nesting',
-        detail: 'Model entities like learner skill layers as predictable arrays of typed objects.',
-      },
-    ],
-    exampleLabel: 'Learner Skill Snapshot (JSON)',
-    exampleCode: `{
-  "skill": "json-basics",
-  "layer": "L1",
-  "confidence": 0.72,
-  "needsPractice": ["nested-arrays"]
-}`,
-    video: {
-      id: 'iiADhChRriM',
-      title: 'Learn JSON in 10 Minutes',
-      channel: 'Web Dev Simplified',
-      chapters: [
-        { label: 'What JSON is and why APIs use it', time: '00:00', seconds: 0 },
-        { label: 'Valid JSON syntax & data types', time: '02:15', seconds: 135 },
-        { label: 'Nesting objects and parsing in code', time: '06:10', seconds: 370 },
-      ],
-    },
-  },
-  {
-    id: 'api-basics',
-    code: '03',
-    shortTitle: 'API Basics',
-    title: 'REST APIs & Request Lifecycle',
-    layer: 'L2',
-    layerLabel: 'L2 · Guided Practice',
-    duration: '9 min',
-    summary:
-      'Connect frontend interfaces to backend models and data services using HTTP methods, headers, status codes, and JSON payloads.',
-    concepts: [
-      {
-        lead: 'HTTP Verbs & Resources',
-        detail: 'Use GET to read state, POST to submit evidence, and PATCH to update a learner roadmap.',
-      },
-      {
-        lead: 'Headers & Auth',
-        detail: 'Pass Content-Type and bearer credentials cleanly without leaking secrets in client code.',
-      },
-      {
-        lead: 'Status Code Handling',
-        detail: 'Distinguish 2xx success, 4xx client/validation issues, and 5xx transient server retries.',
-      },
-    ],
-    exampleLabel: 'Submitting Evidence (Fetch)',
-    exampleCode: `await fetch('/api/evidence', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ skillId: 'api-basics', correct: true })
-});`,
-    video: {
-      id: '-mN3VyJuCjM',
-      title: 'What Is REST API? Examples And How To Use It',
-      channel: 'ByteByteGo',
-      chapters: [
-        { label: 'Client-server request & response flow', time: '00:00', seconds: 0 },
-        { label: 'HTTP methods and endpoint design', time: '01:50', seconds: 110 },
-        { label: 'Status codes & statelessness', time: '03:40', seconds: 220 },
-      ],
-    },
-  },
-  {
-    id: 'tool-calling',
-    code: '04',
-    shortTitle: 'Tool Calling',
-    title: 'AI Function & Tool Calling',
-    layer: 'L0',
-    layerLabel: 'L0 · Prerequisite Recovery',
-    duration: '14 min',
-    summary:
-      'Enable an AI model to request deterministic external functions—checking schemas, running code, and looping results back safely.',
-    concepts: [
-      {
-        lead: 'Tool Schema Declaration',
-        detail: 'Describe each function name, purpose, and JSON parameter schema so the model knows when to call it.',
-      },
-      {
-        lead: 'Execution Boundary',
-        detail: 'The model proposes tool arguments; your application validates and executes the actual function.',
-      },
-      {
-        lead: 'Tool Result Loop',
-        detail: 'Return structured tool output back to the model so it grounds its final explanation in real data.',
-      },
-    ],
-    exampleLabel: 'Tool Definition Contract',
-    exampleCode: `{
-  "name": "get_skill_layer",
-  "description": "Fetch current L0-L4 layer for a skill",
-  "input_schema": {
-    "type": "object",
-    "properties": { "skillId": { "type": "string" } },
-    "required": ["skillId"]
-  }
-}`,
-    video: {
-      id: 'lyaoo1l_97E',
-      title: 'Claude Tool Use in Python: Let AI Call Your Own Functions',
-      channel: 'RashiCode',
-      chapters: [
-        { label: 'Why LLMs need deterministic tools', time: '00:00', seconds: 0 },
-        { label: 'Defining input schemas & tool_use', time: '03:20', seconds: 200 },
-        { label: 'Returning tool_result to complete the loop', time: '07:45', seconds: 465 },
-      ],
-    },
-  },
-]
-
+const COURSE_ID = 'agentic-ai-foundations'
 const FEEDBACK_OPTIONS = ['Too easy', 'Right', 'Too hard']
 
-export function Content({ completedIds = [], onToggleComplete }) {
-  const [activeId, setActiveId] = useState(TOPICS[0].id)
+export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 }) {
+  const [topics, setTopics] = useState(FALLBACK_TOPICS)
+  const [activeId, setActiveId] = useState(FALLBACK_TOPICS[0].id)
   const [startSeconds, setStartSeconds] = useState(0)
   const [feedbackByTopic, setFeedbackByTopic] = useState({})
+  const [showOriginalByTopic, setShowOriginalByTopic] = useState({})
+  const [adapting, setAdapting] = useState(false)
+  const [adaptStatus, setAdaptStatus] = useState('')
 
-  const activeTopic = TOPICS.find((topic) => topic.id === activeId) ?? TOPICS[0]
-  const isCompleted = completedIds.includes(activeTopic.id)
-  const selectedFeedback = feedbackByTopic[activeTopic.id] ?? null
+  const loadTopicsFromApi = async () => {
+    try {
+      const res = await fetch(`/api/nexera/topics/${COURSE_ID}`)
+      if (!res.ok) return
+      const data = await res.json()
+      if (Array.isArray(data.topics) && data.topics.length > 0) {
+        setTopics(data.topics)
+      }
+      if (data.feedbackByTopic && typeof data.feedbackByTopic === 'object') {
+        setFeedbackByTopic(data.feedbackByTopic)
+      }
+    } catch {
+      // Keep fallback topics if NexeraAI API is offline
+    }
+  }
+
+  useEffect(() => {
+    loadTopicsFromApi()
+  }, [refreshKey])
+
+  const baseActiveTopic = topics.find((topic) => topic.id === activeId) ?? topics[0]
+  const isAdapted = (baseActiveTopic.version ?? 1) > 1
+  const showingOriginal = Boolean(showOriginalByTopic[baseActiveTopic.id]) && Boolean(baseActiveTopic.original)
+  const activeTopic = showingOriginal ? baseActiveTopic.original : baseActiveTopic
+  const isCompleted = completedIds.includes(baseActiveTopic.id)
+  const selectedFeedback = feedbackByTopic[baseActiveTopic.id] ?? null
 
   const handleSelectTopic = (topicId) => {
     setActiveId(topicId)
     setStartSeconds(0)
   }
 
-  const handleFeedback = (value) => {
+  const handleFeedback = async (value) => {
+    const nextValue = feedbackByTopic[baseActiveTopic.id] === value ? null : value
     setFeedbackByTopic((prev) => ({
       ...prev,
-      [activeTopic.id]: prev[activeTopic.id] === value ? null : value,
+      [baseActiveTopic.id]: nextValue,
     }))
+
+    try {
+      await fetch('/api/nexera/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          courseId: COURSE_ID,
+          topicId: baseActiveTopic.id,
+          feedback: nextValue,
+        }),
+      })
+    } catch {
+      // Non-blocking feedback save
+    }
+  }
+
+  const handleResetAdapted = async () => {
+    setAdapting(true)
+    setAdaptStatus('')
+    try {
+      const res = await fetch(`/api/nexera/reset/${COURSE_ID}`, { method: 'POST' })
+      if (res.ok) {
+        const data = await res.json()
+        if (Array.isArray(data.topics)) {
+          setTopics(data.topics)
+        }
+        setShowOriginalByTopic({})
+        setAdaptStatus('Reset to original v1 content.')
+      }
+    } finally {
+      setAdapting(false)
+    }
   }
 
   const embedSrc = `https://www.youtube.com/embed/${activeTopic.video.id}?rel=0&start=${startSeconds}`
@@ -199,9 +91,10 @@ export function Content({ completedIds = [], onToggleComplete }) {
   return (
     <main className="content-workspace" aria-label="Topic learning view">
       <nav className="topic-rail" aria-label="Learning topics">
-        {TOPICS.map((topic) => {
-          const active = topic.id === activeTopic.id
+        {topics.map((topic) => {
+          const active = topic.id === baseActiveTopic.id
           const done = completedIds.includes(topic.id)
+          const adapted = (topic.version ?? 1) > 1
           return (
             <button
               key={topic.id}
@@ -215,6 +108,7 @@ export function Content({ completedIds = [], onToggleComplete }) {
                 <span className="topic-tab-title">{topic.shortTitle}</span>
               </span>
               <span className="topic-tab-right">
+                {adapted && <span className="adapted-dot" title={`Adapted v${topic.version}`} />}
                 {done && <span className="done-dot" title="Completed" />}
                 <span className={`layer-chip layer-${topic.layer}`}>{topic.layer}</span>
               </span>
@@ -232,9 +126,66 @@ export function Content({ completedIds = [], onToggleComplete }) {
                 {activeTopic.layerLabel}
               </span>
               <span className="duration-label">{activeTopic.duration}</span>
+              {isAdapted && (
+                <span className="adapted-pill">
+                  {showingOriginal ? 'Original v1' : `Adapted v${baseActiveTopic.version}`}
+                </span>
+              )}
             </div>
             <h1 className="topic-heading">{activeTopic.title}</h1>
             <p className="topic-summary">{activeTopic.summary}</p>
+            {isAdapted && !showingOriginal && baseActiveTopic.adaptationNote && (
+              <div className="adapted-note-box">
+                <div className="adapted-note-head">
+                  <strong>NexeraAI Adaptation:</strong>
+                  <div className="adapted-note-actions">
+                    {baseActiveTopic.original && (
+                      <button
+                        type="button"
+                        className="feedback-pill"
+                        onClick={() =>
+                          setShowOriginalByTopic((prev) => ({
+                            ...prev,
+                            [baseActiveTopic.id]: true,
+                          }))
+                        }
+                      >
+                        Compare v1
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="feedback-pill"
+                      disabled={adapting}
+                      onClick={handleResetAdapted}
+                    >
+                      Reset v1
+                    </button>
+                  </div>
+                </div>
+                <p>{baseActiveTopic.adaptationNote}</p>
+              </div>
+            )}
+            {showingOriginal && (
+              <div className="adapted-note-box">
+                <div className="adapted-note-head">
+                  <strong>Viewing Original v1 Baseline</strong>
+                  <button
+                    type="button"
+                    className="feedback-pill"
+                    onClick={() =>
+                      setShowOriginalByTopic((prev) => ({
+                        ...prev,
+                        [baseActiveTopic.id]: false,
+                      }))
+                    }
+                  >
+                    Show Adapted v{baseActiveTopic.version}
+                  </button>
+                </div>
+              </div>
+            )}
+            {adaptStatus && <p className="duration-label">{adaptStatus}</p>}
           </header>
 
           <div className="section-block">
