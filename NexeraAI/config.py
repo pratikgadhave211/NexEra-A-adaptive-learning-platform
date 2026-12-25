@@ -17,7 +17,7 @@ for env_path in (
         load_dotenv(env_path, override=False)
 
 NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "").strip()
-NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3-ultra-550b-a55b").strip()
+NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b").strip()
 MONGODB_URL = os.getenv("MONGODB_URL", "mongodb://localhost:27017/nexera").strip()
 DEFAULT_COURSE_ID = os.getenv("DEFAULT_COURSE_ID", "agentic-ai-foundations").strip()
 DEFAULT_USER_ID = os.getenv(

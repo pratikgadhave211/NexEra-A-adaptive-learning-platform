@@ -1,27 +1,11 @@
 import "dotenv/config";
 import { connectDB, disconnectDB } from "../config/db.js";
 import { McqQuiz, Quiz } from "../modules/quiz/quiz.model.js";
+import { COURSE_ID, PHASE_EXPANSION_QUESTIONS, type SeedQuestion } from "./phaseQuizzes.js";
 
-export const COURSE_ID = "agentic-ai-foundations";
+export { COURSE_ID };
 
-interface DemoSeedQuestion {
-  courseId: string;
-  topicId: string;
-  type: "mcq";
-  question: string;
-  options: string[];
-  ans: number;
-  timeRequiredSeconds: number;
-  metadata: {
-    kind: "quiz" | "scenario";
-    topicTitle: string;
-    layer: string;
-    scenarioContext?: string;
-    explanation: string;
-  };
-}
-
-const DEMO_QUESTIONS: DemoSeedQuestion[] = [
+const DEMO_QUESTIONS: SeedQuestion[] = [
   {
     courseId: COURSE_ID,
     topicId: "prompting",
@@ -40,6 +24,12 @@ const DEMO_QUESTIONS: DemoSeedQuestion[] = [
       kind: "quiz",
       topicTitle: "Prompt Engineering Foundations",
       layer: "L3",
+      miniSkillId: "prompting.few_shot",
+      optionMistakes: {
+        0: "confused_zero_shot_with_few_shot",
+        2: "confused_streaming_with_prompt_examples",
+        3: "confused_schema_truncation_with_few_shot",
+      },
       explanation:
         "Few-shot examples give the model concrete input/output pairs when formatting or tone consistency matters.",
     },
@@ -62,6 +52,12 @@ const DEMO_QUESTIONS: DemoSeedQuestion[] = [
       kind: "scenario",
       topicTitle: "Prompt Engineering Foundations",
       layer: "L3",
+      miniSkillId: "prompting.constraints",
+      optionMistakes: {
+        0: "removed_role_instead_of_adding_constraint",
+        2: "changed_format_without_length_constraint",
+        3: "raised_temperature_increasing_randomness",
+      },
       scenarioContext:
         "Your team's code-review prompt keeps returning 300-word essays instead of a short bug summary, breaking the UI card layout.",
       explanation:
@@ -85,6 +81,12 @@ const DEMO_QUESTIONS: DemoSeedQuestion[] = [
       kind: "quiz",
       topicTitle: "Structured Data with JSON",
       layer: "L1",
+      miniSkillId: "json.syntax",
+      optionMistakes: {
+        0: "used_single_quotes_for_json_keys",
+        1: "left_json_keys_unquoted",
+        3: "used_backticks_for_json_keys",
+      },
       explanation:
         "JSON key-value contracts require double-quoted keys mapped to valid JSON types.",
     },
@@ -107,6 +109,12 @@ const DEMO_QUESTIONS: DemoSeedQuestion[] = [
       kind: "scenario",
       topicTitle: "Structured Data with JSON",
       layer: "L1",
+      miniSkillId: "json.validation",
+      optionMistakes: {
+        1: "double_stringified_instead_of_validating_schema",
+        2: "skipped_parsing_and_validation",
+        3: "relaxed_json_syntax_instead_of_validating_types",
+      },
       scenarioContext:
         'An AI response returns { "skill": "json-basics", "confidence": "high" } instead of a numeric confidence score, and your UI progress bar crashes.',
       explanation:
@@ -126,6 +134,12 @@ const DEMO_QUESTIONS: DemoSeedQuestion[] = [
       kind: "quiz",
       topicTitle: "REST APIs & Request Lifecycle",
       layer: "L2",
+      miniSkillId: "api.status_codes",
+      optionMistakes: {
+        0: "confused_2xx_success_with_client_error",
+        1: "confused_3xx_redirect_with_client_error",
+        3: "confused_5xx_server_error_with_client_error",
+      },
       explanation:
         "2xx indicates success, 4xx indicates client/validation issues, and 5xx indicates server-side errors.",
     },
@@ -147,6 +161,12 @@ const DEMO_QUESTIONS: DemoSeedQuestion[] = [
       kind: "scenario",
       topicTitle: "REST APIs & Request Lifecycle",
       layer: "L2",
+      miniSkillId: "api.headers",
+      optionMistakes: {
+        1: "switched_post_to_get_instead_of_adding_header",
+        2: "put_json_body_in_query_string",
+        3: "confused_client_request_with_server_status_code",
+      },
       scenarioContext:
         "Your frontend sends fetch('/api/evidence', { method: 'POST', body: JSON.stringify({ skillId: 'api-basics' }) }) without headers, and Express receives an empty req.body.",
       explanation:
@@ -171,6 +191,12 @@ const DEMO_QUESTIONS: DemoSeedQuestion[] = [
       kind: "quiz",
       topicTitle: "AI Function & Tool Calling",
       layer: "L0",
+      miniSkillId: "tool.boundary",
+      optionMistakes: {
+        0: "thought_llm_executes_functions_directly",
+        2: "confused_css_engine_with_execution_boundary",
+        3: "confused_ui_player_with_execution_boundary",
+      },
       explanation:
         "The model only proposes tool arguments; your application validates and executes the actual function.",
     },
@@ -192,6 +218,12 @@ const DEMO_QUESTIONS: DemoSeedQuestion[] = [
       kind: "scenario",
       topicTitle: "AI Function & Tool Calling",
       layer: "L0",
+      miniSkillId: "tool.result_loop",
+      optionMistakes: {
+        0: "discarded_tool_result_breaking_loop",
+        2: "deleted_input_schema_instead_of_returning_result",
+        3: "restarted_db_instead_of_returning_tool_result",
+      },
       scenarioContext:
         'A model proposes calling get_skill_layer with { "skillId": "tool-calling" }. Your backend runs the function and gets { "layer": "L0" }.',
       explanation:
@@ -206,7 +238,7 @@ async function seedDemoQuizzes(): Promise<void> {
   let inserted = 0;
   let updated = 0;
 
-  for (const item of DEMO_QUESTIONS) {
+  for (const item of [...DEMO_QUESTIONS, ...PHASE_EXPANSION_QUESTIONS]) {
     const existing = await Quiz.findOne({
       courseId: item.courseId,
       topicId: item.topicId,

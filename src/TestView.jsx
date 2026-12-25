@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 
 const COURSE_ID = 'agentic-ai-foundations'
+const SURENESS_OPTIONS = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+]
 
 function formatSeconds(sec) {
   const safe = Math.max(0, Math.floor(sec))
@@ -9,13 +14,14 @@ function formatSeconds(sec) {
   return `${mins}:${String(rem).padStart(2, '0')}`
 }
 
-function TestView({ onBackToTopics, onAdaptationDone }) {
+function TestView({ topicId = null, onBackToTopics, onBackToRoadmap, onAdaptationDone }) {
   const [questions, setQuestions] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
   const [currentIndex, setCurrentIndex] = useState(0)
   const [selectedOption, setSelectedOption] = useState(null)
+  const [sureness, setSureness] = useState('medium')
   const [secondsLeft, setSecondsLeft] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -30,6 +36,7 @@ function TestView({ onBackToTopics, onAdaptationDone }) {
     setError(null)
     setCurrentIndex(0)
     setSelectedOption(null)
+    setSureness('medium')
     setFeedback(null)
     setResults([])
     setFinished(false)
@@ -37,13 +44,16 @@ function TestView({ onBackToTopics, onAdaptationDone }) {
     setAdaptError(null)
 
     try {
-      const res = await fetch(`/api/quiz/questions/course/${COURSE_ID}`)
+      const endpoint = topicId
+        ? `/api/quiz/questions/topic/${topicId}`
+        : `/api/quiz/questions/course/${COURSE_ID}`
+      const res = await fetch(endpoint)
       if (!res.ok) {
         throw new Error(`Failed to load questions (${res.status})`)
       }
       const data = await res.json()
       if (!Array.isArray(data) || data.length === 0) {
-        throw new Error('No questions found in MongoDB for this course.')
+        throw new Error('No questions found in MongoDB for this topic/course.')
       }
       setQuestions(data)
       setSecondsLeft(data[0].timeRequiredSeconds ?? 60)
@@ -56,7 +66,7 @@ function TestView({ onBackToTopics, onAdaptationDone }) {
 
   useEffect(() => {
     loadQuestions()
-  }, [])
+  }, [topicId])
 
   const currentQuestion = questions[currentIndex]
 
@@ -94,6 +104,7 @@ function TestView({ onBackToTopics, onAdaptationDone }) {
           topicId: currentQuestion.topicId,
           answered: selectedOption,
           time_taken: timeTaken,
+          sureness,
         }),
       })
 
@@ -139,6 +150,7 @@ function TestView({ onBackToTopics, onAdaptationDone }) {
     const nextIdx = currentIndex + 1
     setCurrentIndex(nextIdx)
     setSelectedOption(null)
+    setSureness('medium')
     setFeedback(null)
     setSecondsLeft(questions[nextIdx].timeRequiredSeconds ?? 60)
   }
@@ -255,6 +267,29 @@ function TestView({ onBackToTopics, onAdaptationDone }) {
               </span>
             </div>
             <p className="adaptation-verdict-summary">{adaptResult.analysis.patternSummary}</p>
+            {adaptResult.analysis.overallJudgment && (
+              <div className="judgment-strip">
+                <span className="track-pill">
+                  Mental: {adaptResult.analysis.overallJudgment.mentalPreparedness}
+                </span>
+                <span className="track-pill">
+                  Logic: {adaptResult.analysis.overallJudgment.logicalHandling}
+                </span>
+                <span className="track-pill">
+                  Balance: {adaptResult.analysis.overallJudgment.conceptVsApplication}
+                </span>
+                <span className="track-pill">
+                  Next: {adaptResult.analysis.overallJudgment.readinessForNext}
+                </span>
+              </div>
+            )}
+            {adaptResult.userDna && (
+              <p className="duration-label" style={{ marginBottom: '0.65rem' }}>
+                User DNA · Style: <strong>{adaptResult.userDna.learningStyle?.bestFormat}</strong> ·
+                Pace: <strong>{adaptResult.userDna.mentalAbility?.paceHabit}</strong> ·
+                Sureness: <strong>{adaptResult.userDna.mentalAbility?.surenessProfile}</strong>
+              </p>
+            )}
             <div className="adaptation-verdict-grid">
               {adaptResult.analysis.topics?.map((t) => (
                 <div key={t.topicId} className="adaptation-verdict-chip">
@@ -265,6 +300,42 @@ function TestView({ onBackToTopics, onAdaptationDone }) {
                 </div>
               ))}
             </div>
+
+            {adaptResult.validationVerdict && (
+              <div className="validator-summary-box">
+                <div className="adapted-note-head">
+                  <strong>
+                    Reflective Validator ({adaptResult.validationVerdict.aligned ? 'Aligned ✓' : 'Finalized'})
+                    {' · '}Round {adaptResult.validationVerdict.roundNumber ?? 0}
+                  </strong>
+                  <div className="course-tags">
+                    {(adaptResult.validationVerdict.checks || []).map((c) => (
+                      <span
+                        key={c.agent}
+                        className={`validator-pill ${c.status === 'passed' ? 'is-pass' : 'is-retry'}`}
+                      >
+                        {c.agent}: {c.status}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <p className="duration-label" style={{ margin: '4px 0 0' }}>
+                  {adaptResult.validationVerdict.summary}
+                </p>
+                {Array.isArray(adaptResult.a2aTrace) && adaptResult.a2aTrace.length > 0 && (
+                  <details className="a2a-trace-details">
+                    <summary>View A2A Collaboration Trace ({adaptResult.a2aTrace.length} messages)</summary>
+                    <ul className="a2a-trace-list">
+                      {adaptResult.a2aTrace.map((msg, i) => (
+                        <li key={i}>
+                          <code>[{msg.sender} → {msg.recipient}] ({msg.intent})</code> {msg.summary}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            )}
           </section>
         )}
 
@@ -290,8 +361,13 @@ function TestView({ onBackToTopics, onAdaptationDone }) {
           <button type="button" className="complete-btn" onClick={loadQuestions}>
             Retake Test
           </button>
+          {onBackToRoadmap && (
+            <button type="button" className="feedback-pill" onClick={onBackToRoadmap}>
+              Back to Roadmap
+            </button>
+          )}
           <button type="button" className="feedback-pill" onClick={onBackToTopics}>
-            Back to Topics
+            Back to Topic
           </button>
         </div>
       </main>
@@ -374,6 +450,24 @@ function TestView({ onBackToTopics, onAdaptationDone }) {
               : `Incorrect. Correct answer: ${feedback.correctAnswerText}`}
           </strong>
           {feedback.explanation && <p>{feedback.explanation}</p>}
+        </div>
+      )}
+
+      {!feedback && (
+        <div className="feedback-group" style={{ marginTop: '0.75rem' }}>
+          <span className="feedback-label">How sure are you?</span>
+          <div className="feedback-pills" role="group" aria-label="Answer sureness">
+            {SURENESS_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                className={`feedback-pill ${sureness === opt.value ? 'selected' : ''}`}
+                onClick={() => setSureness(opt.value)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 

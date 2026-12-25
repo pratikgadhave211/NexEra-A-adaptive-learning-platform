@@ -1,5 +1,7 @@
 import mongoose, { Schema, type HydratedDocument, type Model, type Types } from "mongoose";
 
+export type SurenessLevel = "low" | "medium" | "high";
+
 export interface IAttempt {
   userId: string;
   questionId: Types.ObjectId;
@@ -7,6 +9,7 @@ export interface IAttempt {
   topicId: string;
   answered: unknown;
   time_taken: number;
+  sureness?: SurenessLevel;
   timestamp: Date;
 }
 
@@ -45,6 +48,11 @@ const attemptSchema = new Schema<IAttempt>({
       validator: (value: number): boolean => Number.isFinite(value) && value >= 0,
       message: "time_taken must be a non-negative finite number",
     },
+  },
+  sureness: {
+    type: String,
+    enum: ["low", "medium", "high"],
+    required: false,
   },
   timestamp: {
     type: Date,

@@ -4,11 +4,22 @@ import { TOPICS as FALLBACK_TOPICS } from './topics.js'
 const COURSE_ID = 'agentic-ai-foundations'
 const FEEDBACK_OPTIONS = ['Too easy', 'Right', 'Too hard']
 
-export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 }) {
+export function Content({
+  initialTopicId,
+  completedIds = [],
+  onToggleComplete,
+  onBackToRoadmap,
+  onStartTopicQuiz,
+  refreshKey = 0,
+}) {
   const [topics, setTopics] = useState(FALLBACK_TOPICS)
-  const [activeId, setActiveId] = useState(FALLBACK_TOPICS[0].id)
+  const [phases, setPhases] = useState([])
+  const [activeId, setActiveId] = useState(initialTopicId || FALLBACK_TOPICS[0].id)
   const [startSeconds, setStartSeconds] = useState(0)
   const [feedbackByTopic, setFeedbackByTopic] = useState({})
+  const [noteByTopic, setNoteByTopic] = useState({})
+  const [noteSaved, setNoteSaved] = useState('')
+  const [videoMsg, setVideoMsg] = useState('')
   const [showOriginalByTopic, setShowOriginalByTopic] = useState({})
   const [adapting, setAdapting] = useState(false)
   const [adaptStatus, setAdaptStatus] = useState('')
@@ -21,13 +32,23 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
       if (Array.isArray(data.topics) && data.topics.length > 0) {
         setTopics(data.topics)
       }
+      if (Array.isArray(data.phases)) {
+        setPhases(data.phases)
+      }
       if (data.feedbackByTopic && typeof data.feedbackByTopic === 'object') {
         setFeedbackByTopic(data.feedbackByTopic)
+      }
+      if (data.noteByTopic && typeof data.noteByTopic === 'object') {
+        setNoteByTopic(data.noteByTopic)
       }
     } catch {
       // Keep fallback topics if NexeraAI API is offline
     }
   }
+
+  useEffect(() => {
+    if (initialTopicId) setActiveId(initialTopicId)
+  }, [initialTopicId])
 
   useEffect(() => {
     loadTopicsFromApi()
@@ -39,10 +60,21 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
   const activeTopic = showingOriginal ? baseActiveTopic.original : baseActiveTopic
   const isCompleted = completedIds.includes(baseActiveTopic.id)
   const selectedFeedback = feedbackByTopic[baseActiveTopic.id] ?? null
+  const currentNote = noteByTopic[baseActiveTopic.id] ?? ''
+  const aiVideo = !showingOriginal ? baseActiveTopic.recommendedVideo : null
+  const activeVideo = aiVideo || activeTopic.video
+  const smartVideoSeconds =
+    !showingOriginal && !aiVideo && typeof baseActiveTopic.recommendedVideoSeconds === 'number'
+      ? baseActiveTopic.recommendedVideoSeconds
+      : null
+
+  useEffect(() => {
+    setStartSeconds(smartVideoSeconds ?? 0)
+    setVideoMsg('')
+  }, [baseActiveTopic.id, activeVideo.id, smartVideoSeconds])
 
   const handleSelectTopic = (topicId) => {
     setActiveId(topicId)
-    setStartSeconds(0)
   }
 
   const handleFeedback = async (value) => {
@@ -60,10 +92,30 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
           courseId: COURSE_ID,
           topicId: baseActiveTopic.id,
           feedback: nextValue,
+          note: currentNote,
         }),
       })
     } catch {
       // Non-blocking feedback save
+    }
+  }
+
+  const handleSaveNote = async () => {
+    setNoteSaved('')
+    try {
+      const res = await fetch('/api/nexera/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          courseId: COURSE_ID,
+          topicId: baseActiveTopic.id,
+          feedback: selectedFeedback,
+          note: currentNote,
+        }),
+      })
+      if (res.ok) setNoteSaved('Note saved ✓')
+    } catch {
+      // Non-blocking note save
     }
   }
 
@@ -85,13 +137,65 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
     }
   }
 
-  const embedSrc = `https://www.youtube.com/embed/${activeTopic.video.id}?rel=0&start=${startSeconds}`
-  const watchUrl = `https://www.youtube.com/watch?v=${activeTopic.video.id}&t=${startSeconds}s`
+  const handleVideoFeedback = async (helpful) => {
+    setVideoMsg('')
+    try {
+      const res = await fetch('/api/nexera/video-feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          courseId: COURSE_ID,
+          topicId: baseActiveTopic.id,
+          videoId: activeVideo.id,
+          helpful,
+        }),
+      })
+      if (!res.ok) return
+      const data = await res.json()
+      if (Array.isArray(data.topics)) setTopics(data.topics)
+      setVideoMsg(helpful ? 'Marked helpful ✓' : data.swapped ? 'Swapped to next best video ✓' : 'Feedback saved ✓')
+    } catch {
+      // Non-blocking video feedback
+    }
+  }
+
+  const embedSrc = `https://www.youtube.com/embed/${activeVideo.id}?rel=0&start=${startSeconds}`
+  const watchUrl = `https://www.youtube.com/watch?v=${activeVideo.id}&t=${startSeconds}s`
+
+  const activePhaseId = baseActiveTopic.phaseId || null
+  const phaseTopics = activePhaseId
+    ? topics.filter((topic) => (topic.phaseId || 'phase-0') === activePhaseId)
+    : topics
+
+  const handleSelectPhase = (phaseId) => {
+    const firstInPhase = topics.find((t) => (t.phaseId || 'phase-0') === phaseId)
+    if (firstInPhase) setActiveId(firstInPhase.id)
+  }
 
   return (
     <main className="content-workspace" aria-label="Topic learning view">
+      {phases.length > 0 && (
+        <div className="phase-switcher" role="tablist" aria-label="Course phases">
+          {phases.map((phase) => {
+            const isActivePhase = phase.id === activePhaseId
+            return (
+              <button
+                key={phase.id}
+                type="button"
+                role="tab"
+                aria-selected={isActivePhase}
+                className={`feedback-pill ${isActivePhase ? 'selected' : ''}`}
+                onClick={() => handleSelectPhase(phase.id)}
+              >
+                P{phase.number}: {phase.title.split(':')[0]}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       <nav className="topic-rail" aria-label="Learning topics">
-        {topics.map((topic) => {
+        {phaseTopics.map((topic) => {
           const active = topic.id === baseActiveTopic.id
           const done = completedIds.includes(topic.id)
           const adapted = (topic.version ?? 1) > 1
@@ -122,6 +226,11 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
         <section className="panel info-panel" aria-label="Topic content details">
           <header className="info-header">
             <div className="info-eyebrow">
+              {onBackToRoadmap && (
+                <button type="button" className="feedback-pill" onClick={onBackToRoadmap}>
+                  ← Roadmap
+                </button>
+              )}
               <span className={`layer-badge layer-${activeTopic.layer}`}>
                 {activeTopic.layerLabel}
               </span>
@@ -204,6 +313,37 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
             </ul>
           </div>
 
+          {Array.isArray(activeTopic.sections) && activeTopic.sections.length > 0 && (
+            <div className="section-block">
+              <span className="section-kicker">
+                Deep Lesson Breakdown {activeTopic.contentSource === 'nvidia_transcript' ? '· Grounded in Video Transcript' : ''}
+              </span>
+              <div className="deep-sections-list">
+                {activeTopic.sections.map((section) => (
+                  <article key={`${section.heading}-${section.seconds}`} className="deep-section-card">
+                    <div className="deep-section-head">
+                      <strong>{section.heading}</strong>
+                      <button
+                        type="button"
+                        className="chapter-time-btn"
+                        onClick={() => setStartSeconds(section.seconds)}
+                        title="Jump video to this section"
+                      >
+                        ▶ {section.time}
+                      </button>
+                    </div>
+                    <p className="deep-section-body">{section.explanation}</p>
+                    {section.keyTakeaway && (
+                      <p className="deep-section-takeaway">
+                        <strong>Key takeaway:</strong> {section.keyTakeaway}
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="section-block">
             <span className="section-kicker">Applied Reference</span>
             <div className="code-card">
@@ -217,6 +357,13 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
             </div>
           </div>
 
+          {activeTopic.transcriptRaw && (
+            <details className="a2a-trace-details">
+              <summary>View Full Raw Video Transcript</summary>
+              <p className="transcript-raw-box">{activeTopic.transcriptRaw}</p>
+            </details>
+          )}
+
           <footer className="info-footer">
             <button
               type="button"
@@ -225,6 +372,16 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
             >
               {isCompleted ? 'Completed ✓' : 'Mark Topic Complete'}
             </button>
+
+            {onStartTopicQuiz && (
+              <button
+                type="button"
+                className="start-test-btn"
+                onClick={() => onStartTopicQuiz(baseActiveTopic.id)}
+              >
+                Take Topic Quiz →
+              </button>
+            )}
 
             <div className="feedback-group">
               <span className="feedback-label">Pace:</span>
@@ -242,16 +399,34 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
               </div>
             </div>
           </footer>
+
+          <div className="feedback-group" style={{ marginTop: '0.75rem', width: '100%' }}>
+            <input
+              type="text"
+              value={currentNote}
+              placeholder="What felt confusing? (optional 1-line note)"
+              aria-label="Topic confusion note"
+              style={{ flex: 1, padding: '0.45rem 0.7rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.14)', background: 'transparent', color: 'inherit' }}
+              onChange={(e) => {
+                setNoteSaved('')
+                setNoteByTopic((prev) => ({ ...prev, [baseActiveTopic.id]: e.target.value }))
+              }}
+            />
+            <button type="button" className="feedback-pill" onClick={handleSaveNote}>
+              Save Note
+            </button>
+            {noteSaved && <span className="duration-label">{noteSaved}</span>}
+          </div>
         </section>
 
         {/* Right column: Related topic video & key chapters */}
         <aside className="panel video-panel" aria-label="Topic video lesson">
           <div className="video-frame-wrap">
             <iframe
-              key={`${activeTopic.id}-${startSeconds}`}
+              key={`${activeVideo.id}-${startSeconds}`}
               className="video-iframe"
               src={embedSrc}
-              title={activeTopic.video.title}
+              title={activeVideo.title}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
             />
@@ -259,8 +434,11 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
 
           <div className="video-meta">
             <div>
-              <h2 className="video-title">{activeTopic.video.title}</h2>
-              <p className="video-source">Source: {activeTopic.video.channel}</p>
+              <h2 className="video-title">{activeVideo.title}</h2>
+              <p className="video-source">
+                Source: {activeVideo.channel}
+                {aiVideo?.durationText ? ` · ${aiVideo.durationText}` : ''}
+              </p>
             </div>
             <a
               className="video-ext-link"
@@ -272,8 +450,32 @@ export function Content({ completedIds = [], onToggleComplete, refreshKey = 0 })
             </a>
           </div>
 
+          {aiVideo && (
+            <div className="adapted-note-box" style={{ marginBottom: '0.75rem' }}>
+              <div className="adapted-note-head">
+                <strong>AI Video Pick ({aiVideo.timeBoundMinutes || 'Time-bounded'})</strong>
+                <div className="adapted-note-actions">
+                  <button type="button" className="feedback-pill" onClick={() => handleVideoFeedback(true)}>
+                    Helpful 👍
+                  </button>
+                  <button type="button" className="feedback-pill" onClick={() => handleVideoFeedback(false)}>
+                    Try another 👎
+                  </button>
+                </div>
+              </div>
+              {aiVideo.reason && <p>{aiVideo.reason}</p>}
+              {aiVideo.suggestedFocusTip && <p className="duration-label">Tip: {aiVideo.suggestedFocusTip}</p>}
+              {videoMsg && <p className="duration-label">{videoMsg}</p>}
+            </div>
+          )}
+
           <div className="chapters-block">
             <span className="section-kicker">Key Moments</span>
+            {smartVideoSeconds !== null && baseActiveTopic.recommendedVideoLabel && (
+              <p className="duration-label">
+                Smart Jump: {baseActiveTopic.recommendedVideoLabel}
+              </p>
+            )}
             <div className="chapter-list">
               {activeTopic.video.chapters.map((chapter) => {
                 const isActive = startSeconds === chapter.seconds

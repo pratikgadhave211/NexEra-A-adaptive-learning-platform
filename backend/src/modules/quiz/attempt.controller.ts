@@ -29,8 +29,13 @@ export async function createAttempt(req: Request, res: Response): Promise<void> 
     return;
   }
 
-  const { questionId, courseId, topicId, answered, time_taken, timestamp } =
+  const { questionId, courseId, topicId, answered, time_taken, sureness, timestamp } =
     (req.body ?? {}) as Record<string, unknown>;
+
+  if (sureness !== undefined && sureness !== "low" && sureness !== "medium" && sureness !== "high") {
+    res.status(400).json({ error: "sureness must be 'low', 'medium', or 'high'" });
+    return;
+  }
 
   if (typeof questionId !== "string" || !mongoose.isValidObjectId(questionId)) {
     res.status(400).json({ error: "Invalid questionId" });
@@ -81,6 +86,7 @@ export async function createAttempt(req: Request, res: Response): Promise<void> 
     topicId: quiz.topicId,
     answered,
     time_taken,
+    ...(sureness ? { sureness } : {}),
     ...(parsedTimestamp ? { timestamp: parsedTimestamp } : {}),
   });
 
